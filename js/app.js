@@ -1,5 +1,5 @@
 /**
- * UI-контроллер навигатора по пересдачам ВШПИ МФТИ.
+ * Лёгкий минималистичный UI-контроллер навигатора по пересдачам ВШПИ МФТИ.
  */
 
 import {
@@ -20,7 +20,7 @@ import {
   getSemesterNumber,
 } from './logic.js';
 
-const STORAGE_KEY = 'hsse_retakes_state_v1';
+const STORAGE_KEY = 'hsse_retakes_state_v2';
 const THEME_KEY = 'hsse_retakes_theme';
 
 const DEFAULT_STATE = {
@@ -28,15 +28,15 @@ const DEFAULT_STATE = {
   step: 1, // 1 | 2 | 3
   programId: 'pi',
   course: 1,
-  season: 'fall', // 'fall' | 'spring'
+  season: 'fall',
   trackId: '',
-  statuses: {}, // { [subjectId]: statusId }
-  customSubjects: [], // [{ id, name, type, status }]
+  statuses: {},
+  customSubjects: [],
   previousDebts: 0,
   sessionOngoing: true,
   receivesScholarship: false,
   medCertDate: '',
-  // Для вкладки «Учебные планы»
+  detailsOpen: false,
   curriculumProgramId: 'pi',
   curriculumCourse: 1,
 };
@@ -56,7 +56,6 @@ render();
 /* ----------------------------- Инициализация ----------------------------- */
 
 function loadInitialState() {
-  // 1. Проверяем ссылку с расшаренным состоянием (?s=...)
   const params = new URLSearchParams(window.location.search);
   const shared = params.get('s');
   if (shared) {
@@ -71,7 +70,6 @@ function loadInitialState() {
     }
   }
 
-  // 2. Иначе пробуем localStorage
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
@@ -81,7 +79,7 @@ function loadInitialState() {
       }
     }
   } catch {
-    // ignore storage errors
+    // ignore
   }
 
   return { ...DEFAULT_STATE };
@@ -113,7 +111,7 @@ function initTheme() {
 function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
   if (themeBtnLabel) {
-    themeBtnLabel.textContent = theme === 'dark' ? 'Светлая' : 'Тёмная';
+    themeBtnLabel.textContent = theme === 'dark' ? '☀' : '☾';
   }
   try {
     localStorage.setItem(THEME_KEY, theme);
@@ -136,7 +134,7 @@ function bindGlobalEvents() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
-  document.querySelectorAll('.nav-tab').forEach((tab) => {
+  document.querySelectorAll('.nav-link').forEach((tab) => {
     tab.addEventListener('click', () => {
       state.view = tab.dataset.view;
       persistState();
@@ -153,7 +151,7 @@ function showToast(message) {
   clearTimeout(showToast._timer);
   showToast._timer = setTimeout(() => {
     toastEl.classList.remove('is-visible');
-  }, 2600);
+  }, 2400);
 }
 
 /* ----------------------------- Хелперы данных ----------------------------- */
@@ -200,7 +198,7 @@ function escapeHtml(str) {
 /* ------------------------------- Рендеринг ------------------------------- */
 
 function render() {
-  document.querySelectorAll('.nav-tab').forEach((tab) => {
+  document.querySelectorAll('.nav-link').forEach((tab) => {
     tab.classList.toggle('is-active', tab.dataset.view === state.view);
   });
 
@@ -216,54 +214,11 @@ function render() {
     return;
   }
 
-  appRoot.innerHTML = renderWizardView();
+  if (state.step === 1) appRoot.innerHTML = renderStep1();
+  else if (state.step === 2) appRoot.innerHTML = renderStep2();
+  else appRoot.innerHTML = renderStep3();
+
   bindWizardEvents();
-}
-
-function renderWizardView() {
-  const program = PROGRAMS[state.programId] || PROGRAMS.pi;
-  const semNum = getSemesterNumber(state.course, state.season);
-
-  const heroHtml = `
-    <section class="hero">
-      <span class="hero-eyebrow">Высшая школа программной инженерии МФТИ</span>
-      <h1>Пересдачи в ВШПИ</h1>
-      <p>Выбери программу, курс, семестр и проблемные предметы — сразу получишь вердикт по правилам ВШПИ МФТИ и чёткий план, что делать дальше.</p>
-    </section>
-  `;
-
-  const stepperHtml = `
-    <div class="stepper" role="tablist" aria-label="Шаги навигатора">
-      <button type="button" class="step-pill ${state.step === 1 ? 'is-active' : state.step > 1 ? 'is-done' : ''}" data-go-step="1">
-        <span class="step-num">${state.step > 1 ? '✓' : '1'}</span>
-        <span class="step-meta">
-          <strong>Курс и семестр</strong>
-          <small>${escapeHtml(program.shortName)} · ${state.course} курс, ${semNum} сем.</small>
-        </span>
-      </button>
-      <button type="button" class="step-pill ${state.step === 2 ? 'is-active' : state.step > 2 ? 'is-done' : ''}" data-go-step="2">
-        <span class="step-num">${state.step > 2 ? '✓' : '2'}</span>
-        <span class="step-meta">
-          <strong>Предметы и долги</strong>
-          <small>Отметь неуды, неявки и практику</small>
-        </span>
-      </button>
-      <button type="button" class="step-pill ${state.step === 3 ? 'is-active' : ''}" data-go-step="3">
-        <span class="step-num">3</span>
-        <span class="step-meta">
-          <strong>Вердикт и план</strong>
-          <small>Что грозит и куда бежать</small>
-        </span>
-      </button>
-    </div>
-  `;
-
-  let bodyHtml = '';
-  if (state.step === 1) bodyHtml = renderStep1();
-  else if (state.step === 2) bodyHtml = renderStep2();
-  else bodyHtml = renderStep3();
-
-  return heroHtml + stepperHtml + bodyHtml;
 }
 
 function renderStep1() {
@@ -271,138 +226,99 @@ function renderStep1() {
   const showTracks = program.tracks.length > 0 && state.course >= program.tracksFromCourse;
   const fallSem = getSemesterNumber(state.course, 'fall');
   const springSem = getSemesterNumber(state.course, 'spring');
-  const currentSubjectsCount = getCurriculumSubjects({
-    programId: state.programId,
-    course: state.course,
-    season: state.season,
-    trackId: state.trackId,
-  }).length;
 
   return `
-    <div class="rules-strip">
-      <div class="rule-mini">
-        <strong>Максимум ${RULES.maxDebts} пересдачи</strong>
-        <span>Более ${RULES.maxDebts} долгов на конец сессии — отчисление. Факультативы не считаются.</span>
-      </div>
-      <div class="rule-mini is-critical">
-        <strong>Проектный практикум = без пересдачи</strong>
-        <span>Задолженность по практике (проекту) ведёт к отчислению без права пересдачи.</span>
-      </div>
-      <div class="rule-mini">
-        <strong>2 попытки и запись пн–ср</strong>
-        <span>2-я попытка — комиссия (от 2 преподавателей). Запись в ЛК с пн по ср на следующую неделю.</span>
-      </div>
+    <div class="page-head">
+      <h1>Пересдачи в ВШПИ</h1>
+      <p>Выбери свою программу, курс и семестр, чтобы узнать, что делать дальше.</p>
     </div>
 
-    <section class="card">
-      <h2 class="card-title">1. Выбери образовательную программу ВШПИ</h2>
-      <p class="card-subtitle">Подтянем дисциплины из учебного плана с hsse.mipt.ru (любые элективы потом можно добавить вручную).</p>
-
-      <span class="section-label">Программа обучения</span>
-      <div class="grid-3">
+    <div class="field-group">
+      <span class="field-label">Программа</span>
+      <div class="radio-stack">
         ${Object.values(PROGRAMS)
           .map(
             (p) => `
             <button
               type="button"
-              class="choice-card ${state.programId === p.id ? 'is-selected' : ''}"
+              class="radio-item ${state.programId === p.id ? 'is-selected' : ''}"
               data-select-program="${p.id}"
             >
-              <div class="choice-card-top">
-                <span class="badge badge-exam">${escapeHtml(p.code)}</span>
-                <span class="badge">${escapeHtml(p.shortName)}</span>
-              </div>
-              <strong>${escapeHtml(p.name)}</strong>
-              <p>${escapeHtml(p.level)} · Партнёры: ${escapeHtml(p.partners)}</p>
+              <span class="radio-item-main">
+                <strong>${escapeHtml(p.name)}</strong>
+                <small>${escapeHtml(p.level)} · ${escapeHtml(p.partners)}</small>
+              </span>
+              <span class="radio-dot"></span>
             </button>
           `
           )
           .join('')}
       </div>
+    </div>
 
-      <div style="margin-top: 22px;">
-        <span class="section-label">Курс</span>
-        <div class="${program.courses.length === 2 ? 'grid-2' : 'grid-4'}">
-          ${program.courses
-            .map(
-              (c) => `
-              <button
-                type="button"
-                class="pill-btn ${state.course === c ? 'is-selected' : ''}"
-                data-select-course="${c}"
-              >
-                ${c} курс
-                <small>${c * 2 - 1}–${c * 2} семестры</small>
-              </button>
-            `
-            )
-            .join('')}
-        </div>
-      </div>
-
-      <div style="margin-top: 22px;">
-        <span class="section-label">Семестр / сессия</span>
-        <div class="grid-2">
-          <button
-            type="button"
-            class="pill-btn ${state.season === 'fall' ? 'is-selected' : ''}"
-            data-select-season="fall"
-          >
-            ${fallSem} семестр (осень · зимняя сессия)
-            <small>Пересдачи: ${escapeHtml(RULES.winterRetakePeriod.label)}</small>
-          </button>
-          <button
-            type="button"
-            class="pill-btn ${state.season === 'spring' ? 'is-selected' : ''}"
-            data-select-season="spring"
-          >
-            ${springSem} семестр (весна · летняя сессия)
-            <small>Пересдачи: ${escapeHtml(RULES.summerRetakePeriod.label)}</small>
-          </button>
-        </div>
-      </div>
-
-      ${
-        showTracks
-          ? `
-        <div style="margin-top: 22px;">
-          <span class="section-label">Трек специализации (опционально)</span>
-          <div class="grid-2">
+    <div class="field-group">
+      <span class="field-label">Курс</span>
+      <div class="segmented">
+        ${program.courses
+          .map(
+            (c) => `
             <button
               type="button"
-              class="pill-btn ${!state.trackId ? 'is-selected' : ''}"
-              data-select-track=""
+              class="seg-btn ${state.course === c ? 'is-selected' : ''}"
+              data-select-course="${c}"
             >
-              Общий план (без привязки к треку)
+              ${c} курс
             </button>
-            ${program.tracks
-              .map(
-                (t) => `
-                <button
-                  type="button"
-                  class="pill-btn ${state.trackId === t.id ? 'is-selected' : ''}"
-                  data-select-track="${t.id}"
-                >
-                  ${escapeHtml(t.name)}
-                </button>
-              `
-              )
-              .join('')}
-          </div>
-        </div>
-      `
-          : ''
-      }
+          `
+          )
+          .join('')}
+      </div>
+    </div>
 
-      <div class="actions-bar">
-        <span style="font-size: 14px; color: var(--text-muted);">
-          В учебном плане загружено дисциплин: <strong>${currentSubjectsCount}</strong>
-        </span>
-        <button type="button" class="btn btn-primary" data-go-step="2">
-          Перейти к предметам →
+    <div class="field-group">
+      <span class="field-label">Семестр</span>
+      <div class="segmented">
+        <button
+          type="button"
+          class="seg-btn ${state.season === 'fall' ? 'is-selected' : ''}"
+          data-select-season="fall"
+        >
+          Осенний (${fallSem} сем.)
+        </button>
+        <button
+          type="button"
+          class="seg-btn ${state.season === 'spring' ? 'is-selected' : ''}"
+          data-select-season="spring"
+        >
+          Весенний (${springSem} сем.)
         </button>
       </div>
-    </section>
+    </div>
+
+    ${
+      showTracks
+        ? `
+      <div class="field-group">
+        <span class="field-label">Трек специализации</span>
+        <select class="input" style="width: 100%; background: var(--surface);" id="track-select">
+          <option value="" ${!state.trackId ? 'selected' : ''}>Общий план (без трека)</option>
+          ${program.tracks
+            .map(
+              (t) =>
+                `<option value="${t.id}" ${state.trackId === t.id ? 'selected' : ''}>${escapeHtml(t.name)}</option>`
+            )
+            .join('')}
+        </select>
+      </div>
+    `
+        : ''
+    }
+
+    <div style="margin-top: 28px;">
+      <button type="button" class="btn btn-primary btn-full" data-go-step="2">
+        Продолжить →
+      </button>
+    </div>
   `;
 }
 
@@ -412,169 +328,140 @@ function renderStep2() {
   const program = PROGRAMS[state.programId] || PROGRAMS.pi;
   const semNum = getSemesterNumber(state.course, state.season);
 
-  const dotsHtml = [1, 2, 3]
-    .map((idx) => {
-      let cls = 'meter-dot';
-      if (evalRes.totalDebts >= idx) {
-        if (evalRes.totalDebts > RULES.maxDebts) cls += ' is-critical';
-        else if (evalRes.totalDebts === RULES.maxDebts) cls += ' is-danger';
-        else cls += ' is-filled';
-      }
-      return `<span class="${cls}"></span>`;
-    })
-    .join('');
+  const hasAnySelection =
+    Object.keys(state.statuses).length > 0 ||
+    state.customSubjects.length > 0 ||
+    state.previousDebts > 0;
 
   return `
-    <div class="live-bar" data-severity="${evalRes.severity}">
-      <div class="live-metrics">
-        <div class="debt-meter" title="Лимит академических задолженностей на конец сессии: 3">
-          <div class="meter-dots">${dotsHtml}</div>
-          <strong>${evalRes.totalDebts} / ${RULES.maxDebts}</strong>
-        </div>
-        <div class="live-status-text">
-          <strong>${escapeHtml(evalRes.headline)}</strong>
-          <small>${escapeHtml(program.shortName)} · ${state.course} курс, ${semNum} семестр</small>
-        </div>
-      </div>
-      <button type="button" class="btn btn-primary" data-go-step="3">
-        Разобрать ситуацию →
-      </button>
+    <div class="page-head">
+      <button type="button" class="back-link" data-go-step="1">← ${escapeHtml(program.shortName)}, ${state.course} курс, ${semNum} семестр</button>
+      <h1>Отметь проблемные предметы</h1>
+      <p>Укажи, где вышел неуд, неявка или комиссия. Остальные оставь как «Сдано».</p>
     </div>
 
-    <section class="card">
-      <h2 class="card-title">2. Отметь проблемные предметы</h2>
-      <p class="card-subtitle">
-        Оставь «Сдано / норм» у закрытых предметов, а для проблемных выбери статус. Сразу видно, что будет на конец сессии.
-      </p>
-
-      <div class="quick-presets">
-        <button type="button" class="chip-btn" id="preset-clear">Сбросить все статусы</button>
-        <button type="button" class="chip-btn" id="preset-one-fail">Пример: 1 неуд</button>
-        <button type="button" class="chip-btn" id="preset-practice">Пример: завал практикума</button>
-        <button type="button" class="chip-btn" id="preset-excused">Пример: заболел (справка)</button>
+    <div class="status-strip" data-severity="${evalRes.severity}">
+      <div class="status-strip-left">
+        <span class="status-dot"></span>
+        <span>
+          <strong>Долгов: ${evalRes.totalDebts} из ${RULES.maxDebts}</strong>
+          <span style="color: var(--text-muted);"> · ${escapeHtml(evalRes.headline)}</span>
+        </span>
       </div>
+      ${
+        hasAnySelection
+          ? `<button type="button" class="text-btn" id="preset-clear">Сбросить</button>`
+          : ''
+      }
+    </div>
 
-      <div class="subject-list">
-        ${subjects.map((subj) => renderSubjectRow(subj)).join('')}
-      </div>
+    <div class="list-card">
+      ${subjects.map((subj) => renderSubjectItem(subj)).join('')}
+    </div>
 
-      <form class="custom-form" id="add-custom-form">
-        <input
-          type="text"
-          class="text-input"
-          id="custom-subject-name"
-          placeholder="Добавить свой предмет, электив или факультатив..."
-          maxlength="120"
-          required
-        />
-        <select class="text-input" id="custom-subject-type" aria-label="Тип дисциплины">
-          <option value="exam">Экзамен</option>
-          <option value="credit">Зачёт / дифзачёт</option>
-          <option value="practice">Проектный практикум / практика</option>
-          <option value="elective">Факультатив (не идёт в долги)</option>
-        </select>
-        <button type="submit" class="btn btn-secondary">+ Добавить</button>
-      </form>
-    </section>
+    <details class="disclosure" id="extra-details" ${state.detailsOpen ? 'open' : ''}>
+      <summary>Дополнительно: свой предмет, прошлые долги, стипендия</summary>
+      <div class="disclosure-body">
+        <form class="inline-add" id="add-custom-form">
+          <input
+            type="text"
+            class="input input-grow"
+            id="custom-subject-name"
+            placeholder="Название предмета или факультатива"
+            maxlength="120"
+            required
+          />
+          <select class="input" id="custom-subject-type">
+            <option value="exam">Экзамен</option>
+            <option value="credit">Зачёт</option>
+            <option value="practice">Практика</option>
+            <option value="elective">Факультатив</option>
+          </select>
+          <button type="submit" class="btn btn-outline">Добавить</button>
+        </form>
 
-    <section class="card">
-      <h2 class="card-title">Дополнительные обстоятельства</h2>
-      <p class="card-subtitle">Влияют на общий счётчик долгов и рекомендации по срочным шагам.</p>
-
-      <div class="options-grid">
-        <div class="option-box">
-          <span style="font-size: 14px; font-weight: 600;">Непогашенные долги с прошлых семестров</span>
-          <div class="counter-control">
-            <button type="button" class="counter-btn" id="prev-debt-minus" aria-label="Уменьшить">−</button>
-            <span class="counter-val">${state.previousDebts}</span>
-            <button type="button" class="counter-btn" id="prev-debt-plus" aria-label="Увеличить">+</button>
+        <div class="check-row">
+          <span>Непогашенные долги с прошлых семестров</span>
+          <div class="stepper-mini">
+            <button type="button" id="prev-debt-minus">−</button>
+            <strong>${state.previousDebts}</strong>
+            <button type="button" id="prev-debt-plus">+</button>
           </div>
-          <small style="color: var(--text-subtle); font-size: 12px;">Суммируются с текущими в лимит 3 долга</small>
         </div>
 
-        <div class="option-box">
+        <div class="check-row">
           <label>
             <input type="checkbox" id="opt-session-ongoing" ${state.sessionOngoing ? 'checked' : ''} />
-            <span>Основная сессия ещё не закончилась</span>
+            <span>Основная сессия ещё продолжается</span>
           </label>
-          <small style="color: var(--text-subtle); font-size: 12px;">Если да — подскажем, сколько предметов нужно закрыть до финала сессии</small>
         </div>
 
-        <div class="option-box">
+        <div class="check-row">
           <label>
             <input type="checkbox" id="opt-scholarship" ${state.receivesScholarship ? 'checked' : ''} />
-            <span>Получаю стипендию (ГАС / выплаты)</span>
+            <span>Получаю стипендию</span>
           </label>
-          <small style="color: var(--text-subtle); font-size: 12px;">Добавим блок о последствиях для стипендии</small>
         </div>
       </div>
+    </details>
 
-      <div class="actions-bar">
-        <button type="button" class="btn btn-secondary" data-go-step="1">← Назад к курсу</button>
-        <button type="button" class="btn btn-primary" data-go-step="3">Показать вердикт и план →</button>
-      </div>
-    </section>
+    <div class="btn-row">
+      <button type="button" class="btn btn-outline" data-go-step="1">Назад</button>
+      <button type="button" class="btn btn-primary" data-go-step="3">Посмотреть план действий →</button>
+    </div>
   `;
 }
 
-function renderSubjectRow(subj) {
+function renderSubjectItem(subj) {
   const typeMeta = SUBJECT_TYPES[subj.type] || SUBJECT_TYPES.exam;
   const isPractice = subj.type === 'practice' || subj.type === 'gia';
   const status = subj.status || 'ok';
 
-  let rowClass = 'subject-row';
-  if (isPractice) rowClass += ' is-practice';
-  if (status === 'excused_absence') rowClass += ' has-excused';
-  else if (
-    status === 'failed_commission' ||
-    (isPractice && status !== 'ok')
-  ) {
-    rowClass += ' has-critical';
-  } else if (status !== 'ok' && typeMeta.countsAsDebt) {
-    rowClass += ' has-issue';
+  let itemCls = 'subject-item';
+  if (status === 'excused_absence') itemCls += ' is-excused';
+  else if (status === 'failed_commission' || (isPractice && status !== 'ok')) itemCls += ' is-critical';
+  else if (status !== 'ok' && typeMeta.countsAsDebt) itemCls += ' is-flagged';
+
+  let subNote = escapeHtml(typeMeta.label.toLowerCase());
+  if (subj.type === 'practice') {
+    subNote += ' · <span class="danger-note">без права пересдачи</span>';
+  } else if (subj.type === 'elective') {
+    subNote += ' · не идёт в лимит долгов';
   }
 
-  let typeBadgeClass = 'badge';
-  if (subj.type === 'exam') typeBadgeClass += ' badge-exam';
-  else if (isPractice) typeBadgeClass += ' badge-practice';
-  else if (subj.type === 'elective') typeBadgeClass += ' badge-elective';
-
-  const warningText =
-    subj.type === 'practice'
-      ? '<span class="badge badge-critical">Без права пересдачи</span>'
-      : subj.type === 'elective'
-      ? '<span class="badge badge-elective">Не идёт в лимит долгов</span>'
-      : '';
+  const shortOptionLabels = {
+    ok: 'Сдано',
+    fail: 'Неуд / незачёт',
+    unexcused_absence: 'Неявка (без справки)',
+    excused_absence: 'Болел (есть справка)',
+    commission: 'Иду на комиссию',
+    failed_commission: 'Не сдал комиссию',
+  };
 
   return `
-    <div class="${rowClass}">
-      <div class="subject-info">
-        <span class="subject-name">${escapeHtml(subj.name)}</span>
-        <div class="subject-badges">
-          <span class="${typeBadgeClass}">${escapeHtml(typeMeta.label)}</span>
-          ${warningText}
-          ${subj.isCustom ? '<span class="badge">Свой предмет</span>' : ''}
-        </div>
+    <div class="${itemCls}">
+      <div>
+        <div class="subject-title">${escapeHtml(subj.name)}</div>
+        <span class="subject-sub">${subNote}</span>
       </div>
-
-      <div class="subject-controls">
+      <div class="subject-right">
         <select
-          class="status-select"
+          class="clean-select ${status !== 'ok' ? 'is-active' : ''}"
           data-subject-status="${escapeHtml(subj.id)}"
           data-is-custom="${subj.isCustom ? '1' : '0'}"
-          aria-label="Статус по предмету ${escapeHtml(subj.name)}"
+          aria-label="${escapeHtml(subj.name)}"
         >
           ${SUBJECT_STATUSES.map((st) => {
             if (isPractice && (st.id === 'commission' || st.id === 'failed_commission')) {
               return '';
             }
-            return `<option value="${st.id}" ${status === st.id ? 'selected' : ''}>${escapeHtml(st.label)}</option>`;
+            const label = shortOptionLabels[st.id] || st.label;
+            return `<option value="${st.id}" ${status === st.id ? 'selected' : ''}>${escapeHtml(label)}</option>`;
           }).join('')}
         </select>
-
         ${
           subj.isCustom
-            ? `<button type="button" class="icon-btn" data-remove-custom="${escapeHtml(subj.id)}" title="Удалить предмет" aria-label="Удалить предмет">×</button>`
+            ? `<button type="button" class="remove-btn" data-remove-custom="${escapeHtml(subj.id)}" title="Удалить">×</button>`
             : ''
         }
       </div>
@@ -589,197 +476,120 @@ function renderStep3() {
   const regWindow = getRegistrationWindowStatus(new Date());
   const medDeadline = calculateMedicalCertDeadline(state.medCertDate);
 
-  const kickerMap = {
-    ok: 'Всё спокойно',
-    info: 'Нужно оформить документы',
-    warn: 'Допуск к пересдачам',
-    danger: 'Опасная зона · на грани',
-    critical: 'Критическая ситуация · отчисление',
-  };
-
-  const practiceOk = !evalRes.subjectBreakdown.some(
+  const practiceFailed = evalRes.subjectBreakdown.some(
     (s) => s.type === 'practice' || s.type === 'gia'
   );
 
   return `
-    <section class="verdict-hero" data-severity="${evalRes.severity}">
-      <span class="verdict-kicker">${kickerMap[evalRes.severity] || 'Результат'}</span>
+    <div class="page-head">
+      <button type="button" class="back-link" data-go-step="2">← Изменить предметы</button>
+      <h1>Разбор ситуации</h1>
+      <p>${escapeHtml(program.shortName)} · ${state.course} курс, ${semNum} семестр</p>
+    </div>
+
+    <div class="verdict-box" data-severity="${evalRes.severity}">
       <h2>${escapeHtml(evalRes.headline)}</h2>
       <p>${escapeHtml(evalRes.subheadline)}</p>
-
-      <div class="stats-grid">
-        <div class="stat-box">
-          <small>Академических долгов</small>
-          <strong>${evalRes.totalDebts} из ${evalRes.maxDebts}</strong>
-        </div>
-        <div class="stat-box">
-          <small>Проектный практикум</small>
-          <strong>${practiceOk ? 'Без неудов' : 'Завал (отчисление)'}</strong>
-        </div>
-        <div class="stat-box">
-          <small>Период пересдач</small>
-          <strong>${escapeHtml(evalRes.retakePeriod.label)}</strong>
-        </div>
-        <div class="stat-box">
-          <small>Программа и семестр</small>
-          <strong>${escapeHtml(program.shortName)} · ${semNum} сем.</strong>
-        </div>
+      <div class="verdict-meta">
+        <span>Долгов: <strong>${evalRes.totalDebts} из ${evalRes.maxDebts}</strong></span>
+        <span>Практикум: <strong>${practiceFailed ? 'завал' : 'ок'}</strong></span>
+        <span>Пересдачи: <strong>${escapeHtml(evalRes.retakePeriod.label)}</strong></span>
       </div>
-    </section>
+    </div>
 
-    ${
-      evalRes.expulsionReasons.length > 0
-        ? `
-      <section class="card" style="border-color: var(--critical-border);">
-        <h3 class="card-title" style="color: var(--critical);">Основания для отчисления</h3>
-        <ul style="margin: 8px 0 0; padding-left: 20px; color: var(--text);">
-          ${evalRes.expulsionReasons.map((r) => `<li style="margin-bottom: 6px;">${escapeHtml(r)}</li>`).join('')}
-        </ul>
-      </section>
-    `
-        : ''
-    }
-
-    <section class="card">
-      <h3 class="card-title">Что делать дальше — пошаговый план</h3>
-      <p class="card-subtitle">Собрано по правилам ВШПИ МФТИ и Положению о промежуточной аттестации.</p>
-
-      <div class="steps-list">
+    <div class="section-block">
+      <h3>Что делать дальше</h3>
+      <ul class="clean-steps">
         ${evalRes.steps
-          .map((step) => {
-            const badgeLabels = {
-              urgent: ['Срочно', 'badge-critical'],
-              high: ['Важно', 'badge-warn'],
-              normal: ['Не забудь', 'badge-exam'],
-              info: ['На заметку', 'badge-info'],
-              ok: ['Всё хорошо', 'badge-elective'],
-            };
-            const [label, cls] = badgeLabels[step.priority] || ['Шаг', 'badge'];
-            return `
-              <div class="step-card" data-priority="${step.priority}">
-                <div class="step-card-header">
-                  <span class="badge ${cls}">${label}</span>
-                  <strong>${escapeHtml(step.title)}</strong>
-                </div>
-                <p>${escapeHtml(step.detail)}</p>
-              </div>
-            `;
-          })
+          .map(
+            (step) => `
+            <li>
+              <strong>${escapeHtml(step.title)}</strong>
+              <span>${escapeHtml(step.detail)}</span>
+            </li>
+          `
+          )
           .join('')}
-      </div>
-    </section>
+      </ul>
+    </div>
 
     ${
       evalRes.subjectBreakdown.length > 0 || evalRes.excusedAbsences.length > 0
         ? `
-      <section class="card">
-        <h3 class="card-title">Разбор по отмеченным предметам</h3>
-        <p class="card-subtitle">Сколько попыток осталось и какой статус у каждой дисциплины.</p>
-
-        ${evalRes.subjectBreakdown
-          .map((item) => {
-            const st = SUBJECT_STATUSES.find((x) => x.id === item.status);
-            const attemptBadge =
-              item.attemptsLeft === 0
-                ? '<span class="badge badge-critical">0 попыток</span>'
-                : item.attemptsLeft === 1
-                ? '<span class="badge badge-danger">1 попытка (комиссия)</span>'
-                : '<span class="badge badge-warn">2 попытки (пересдача + комиссия)</span>';
-            return `
-              <div class="breakdown-item">
-                <div class="breakdown-head">
-                  <strong>${escapeHtml(item.name)}</strong>
-                  <div class="subject-badges">
-                    <span class="badge">${escapeHtml(st ? st.shortLabel : item.status)}</span>
-                    ${attemptBadge}
-                  </div>
-                </div>
-                <p>${escapeHtml(item.note)}</p>
-              </div>
-            `;
-          })
-          .join('')}
-
-        ${evalRes.excusedAbsences
-          .map(
-            (item) => `
-            <div class="breakdown-item" style="border-color: var(--info-border); background: var(--info-bg);">
-              <div class="breakdown-head">
-                <strong>${escapeHtml(item.name)}</strong>
-                <span class="badge badge-info">Уважительная неявка (не долг после справки)</span>
-              </div>
-              <p>Принеси заявление на уважительную неявку и справку в дирекцию ВШПИ не позднее 3 рабочих дней после её закрытия.</p>
-            </div>
-          `
-          )
-          .join('')}
-      </section>
+      <div class="section-block">
+        <h3>По предметам</h3>
+        <ul class="clean-steps">
+          ${evalRes.subjectBreakdown
+            .map((item) => {
+              const attemptsText =
+                item.attemptsLeft === 0
+                  ? '0 попыток'
+                  : item.attemptsLeft === 1
+                  ? 'осталась 1 попытка (комиссия)'
+                  : '2 попытки (пересдача + комиссия)';
+              return `
+                <li>
+                  <strong>${escapeHtml(item.name)} — ${attemptsText}</strong>
+                  <span>${escapeHtml(item.note)}</span>
+                </li>
+              `;
+            })
+            .join('')}
+          ${evalRes.excusedAbsences
+            .map(
+              (item) => `
+              <li>
+                <strong>${escapeHtml(item.name)} — уважительная неявка</strong>
+                <span>Не считается долгом после подачи заявления и справки в дирекцию ВШПИ (в течение 3 рабочих дней после закрытия справки).</span>
+              </li>
+            `
+            )
+            .join('')}
+        </ul>
+      </div>
     `
         : ''
     }
 
-    <section class="card">
-      <h3 class="card-title">Полезные калькуляторы сроков</h3>
-      <div class="grid-2">
-        <div class="tool-box">
-          <h3>Окно записи на пересдачу в ЛК</h3>
-          <p>Запись открыта строго <strong>с понедельника по среду</strong> на следующую неделю.</p>
-          <div class="deadline-result" style="margin-top: 0; ${
-            regWindow.isOpen
-              ? 'background: var(--ok-bg); border-color: var(--ok-border);'
-              : 'background: var(--warn-bg); border-color: var(--warn-border);'
-          }">
-            <strong>${escapeHtml(regWindow.title)}</strong><br />
-            <span>${escapeHtml(regWindow.detail)}</span>
-          </div>
-        </div>
-
-        <div class="tool-box">
-          <h3>Дедлайн сдачи медсправки (+3 рабочих дня)</h3>
-          <p>Укажи дату выдачи/закрытия справки, чтобы не просрочить подачу в дирекцию.</p>
-          <div class="inline-date-row">
-            <input type="date" class="text-input" id="med-cert-date" value="${escapeHtml(state.medCertDate)}" />
-          </div>
+    ${
+      evalRes.excusedAbsences.length > 0
+        ? `
+      <div class="helper-card">
+        <strong>Крайний срок подачи медсправки (+3 рабочих дня)</strong>
+        <div style="margin-top: 8px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <input type="date" class="input" id="med-cert-date" value="${escapeHtml(state.medCertDate)}" />
           ${
             medDeadline
-              ? `<div class="deadline-result">Крайний срок сдачи справки (без учёта праздников): <strong>${escapeHtml(medDeadline.formatted)}</strong></div>`
-              : ''
+              ? `<span>Сдать до: <strong>${escapeHtml(medDeadline.formatted)}</strong></span>`
+              : '<span>Выбери дату закрытия справки</span>'
           }
         </div>
       </div>
-    </section>
+    `
+        : ''
+    }
 
-    <section class="card">
-      <h3 class="card-title">Куда писать и идти (контакты)</h3>
-      <div class="contact-grid">
-        <div class="contact-card">
-          <h3>${escapeHtml(CONTACTS.hsseDirectorate.name)}</h3>
-          <ul>
-            <li>Адрес: ${escapeHtml(CONTACTS.hsseDirectorate.address)}</li>
-            <li>Почта: <a href="mailto:${CONTACTS.hsseDirectorate.email}">${CONTACTS.hsseDirectorate.email}</a></li>
-            <li>Телефон: <a href="tel:+74987139227">${CONTACTS.hsseDirectorate.phone}</a></li>
-            <li>Сайт: <a href="${CONTACTS.hsseDirectorate.site}" target="_blank" rel="noopener noreferrer">hsse.mipt.ru</a></li>
-          </ul>
-        </div>
-        <div class="contact-card">
-          <h3>${escapeHtml(CONTACTS.eduAdmin.name)}</h3>
-          <ul>
-            <li>Адрес: ${escapeHtml(CONTACTS.eduAdmin.address)}</li>
-            <li>Почта: <a href="mailto:${CONTACTS.eduAdmin.email}">${CONTACTS.eduAdmin.email}</a></li>
-            <li>Телефон: <a href="tel:+74987446588">${CONTACTS.eduAdmin.phone}</a></li>
-            <li>Порядок кафедр: <a href="${CONTACTS.links.departments}" target="_blank" rel="noopener noreferrer">mipt.ru/institute-departments</a></li>
-          </ul>
-        </div>
+    ${
+      !evalRes.isExpulsion && (evalRes.totalDebts > 0 || evalRes.excusedAbsences.length > 0)
+        ? `
+      <div class="helper-card">
+        <strong>${escapeHtml(regWindow.title)}</strong><br />
+        <span>${escapeHtml(regWindow.detail)}</span>
       </div>
+    `
+        : ''
+    }
 
-      <div class="actions-bar">
-        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-          <button type="button" class="btn btn-secondary" data-go-step="2">← Изменить предметы</button>
-          <button type="button" class="btn btn-ghost" id="btn-reset-all">Начать заново</button>
-        </div>
-        <button type="button" class="btn btn-primary" id="btn-copy-share">Скопировать ссылку на расклад</button>
-      </div>
-    </section>
+    <div class="helper-card">
+      <strong>Контакты</strong><br />
+      <span>Дирекция ВШПИ: «Физтех.Цифра», ауд. 3.23 · <a href="mailto:${CONTACTS.hsseDirectorate.email}">${CONTACTS.hsseDirectorate.email}</a> · ${CONTACTS.hsseDirectorate.phone}</span><br />
+      <span>Учебное управление: АК, каб. 413 · <a href="mailto:${CONTACTS.eduAdmin.email}">${CONTACTS.eduAdmin.email}</a> · ${CONTACTS.eduAdmin.phone}</span>
+    </div>
+
+    <div class="btn-row">
+      <button type="button" class="btn btn-outline" id="btn-reset-all">Начать заново</button>
+      <button type="button" class="btn btn-primary" id="btn-copy-share">Поделиться ссылкой</button>
+    </div>
   `;
 }
 
@@ -788,77 +598,49 @@ function renderHandbookView() {
   const medDeadline = calculateMedicalCertDeadline(state.medCertDate);
 
   return `
-    <section class="hero">
-      <span class="hero-eyebrow">Официальная памятка к сессии</span>
-      <h1>Правила сессии и пересдач ВШПИ МФТИ</h1>
-      <p>Выжимка из письма дирекции ВШПИ и Положения о текущем контроле успеваемости и промежуточной аттестации МФТИ — без воды.</p>
-    </section>
-
-    <div class="handbook-grid" style="margin-bottom: 18px;">
-      ${HANDBOOK_SECTIONS.map(
-        (sec) => `
-        <article class="handbook-card">
-          <span class="badge ${sec.id === 'practice' ? 'badge-critical' : 'badge-exam'}">${escapeHtml(sec.badge)}</span>
-          <h3>${escapeHtml(sec.title)}</h3>
-          ${sec.body.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}
-        </article>
-      `
-      ).join('')}
+    <div class="page-head">
+      <h1>Памятка по сессии ВШПИ</h1>
+      <p>Коротко о правилах зачётов, экзаменов и пересдач на Физтехе.</p>
     </div>
 
-    <section class="card">
-      <h2 class="card-title">Быстрые инструменты</h2>
-      <div class="grid-2">
-        <div class="tool-box">
-          <h3>Статус окна записи в ЛК прямо сейчас</h3>
-          <p>Запись на пересдачи открыта с понедельника по среду на следующую неделю.</p>
-          <div class="deadline-result" style="margin-top: 0; ${
-            regWindow.isOpen
-              ? 'background: var(--ok-bg); border-color: var(--ok-border);'
-              : 'background: var(--warn-bg); border-color: var(--warn-border);'
-          }">
-            <strong>${escapeHtml(regWindow.title)}</strong><br />
-            <span>${escapeHtml(regWindow.detail)}</span>
-          </div>
+    <div class="prose-list">
+      ${HANDBOOK_SECTIONS.map(
+        (sec) => `
+        <div class="prose-card">
+          <h3>${escapeHtml(sec.title)}</h3>
+          ${sec.body.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}
         </div>
+      `
+      ).join('')}
 
-        <div class="tool-box">
-          <h3>Калькулятор дедлайна медсправки</h3>
-          <p>Справка подаётся в дирекцию не позднее 3 рабочих дней после закрытия.</p>
-          <input type="date" class="text-input" id="med-cert-date" value="${escapeHtml(state.medCertDate)}" />
+      <div class="prose-card">
+        <h3>Калькулятор срока подачи справки</h3>
+        <p>Медсправка подаётся в дирекцию не позднее 3 рабочих дней после её выдачи (закрытия).</p>
+        <div style="margin-top: 8px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <input type="date" class="input" id="med-cert-date" value="${escapeHtml(state.medCertDate)}" />
           ${
             medDeadline
-              ? `<div class="deadline-result">Крайний срок (без праздников): <strong>${escapeHtml(medDeadline.formatted)}</strong></div>`
+              ? `<span>Крайний срок: <strong>${escapeHtml(medDeadline.formatted)}</strong></span>`
               : ''
           }
         </div>
       </div>
-    </section>
 
-    <section class="card">
-      <h2 class="card-title">Контакты и официальные документы</h2>
-      <div class="contact-grid">
-        <div class="contact-card">
-          <h3>${escapeHtml(CONTACTS.hsseDirectorate.name)}</h3>
-          <ul>
-            <li>${escapeHtml(CONTACTS.hsseDirectorate.address)}</li>
-            <li><a href="mailto:${CONTACTS.hsseDirectorate.email}">${CONTACTS.hsseDirectorate.email}</a></li>
-            <li><a href="tel:+74987139227">${CONTACTS.hsseDirectorate.phone}</a></li>
-            <li><a href="${CONTACTS.hsseDirectorate.site}" target="_blank" rel="noopener noreferrer">Официальный сайт ВШПИ</a></li>
-          </ul>
-        </div>
-        <div class="contact-card">
-          <h3>${escapeHtml(CONTACTS.eduAdmin.name)}</h3>
-          <ul>
-            <li>${escapeHtml(CONTACTS.eduAdmin.address)}</li>
-            <li><a href="mailto:${CONTACTS.eduAdmin.email}">${CONTACTS.eduAdmin.email}</a></li>
-            <li><a href="tel:+74987446588">${CONTACTS.eduAdmin.phone}</a></li>
-            <li><a href="${CONTACTS.links.regulationPdf}" target="_blank" rel="noopener noreferrer">Положение о промежуточной аттестации (PDF)</a></li>
-            <li><a href="${CONTACTS.links.departments}" target="_blank" rel="noopener noreferrer">Страницы кафедр МФТИ</a></li>
-          </ul>
-        </div>
+      <div class="prose-card">
+        <h3>${escapeHtml(regWindow.title)}</h3>
+        <p>${escapeHtml(regWindow.detail)}</p>
       </div>
-    </section>
+
+      <div class="prose-card">
+        <h3>Контакты и документы</h3>
+        <p><strong>Дирекция ВШПИ:</strong> ${escapeHtml(CONTACTS.hsseDirectorate.address)} · <a href="mailto:${CONTACTS.hsseDirectorate.email}">${CONTACTS.hsseDirectorate.email}</a> · ${CONTACTS.hsseDirectorate.phone}</p>
+        <p><strong>Учебное управление:</strong> ${escapeHtml(CONTACTS.eduAdmin.address)} · <a href="mailto:${CONTACTS.eduAdmin.email}">${CONTACTS.eduAdmin.email}</a> · ${CONTACTS.eduAdmin.phone}</p>
+        <p>
+          <a href="${CONTACTS.links.departments}" target="_blank" rel="noopener noreferrer">Страницы кафедр</a> ·
+          <a href="${CONTACTS.links.regulationPdf}" target="_blank" rel="noopener noreferrer">Положение о промежуточной аттестации (PDF)</a>
+        </p>
+      </div>
+    </div>
   `;
 }
 
@@ -867,104 +649,82 @@ function renderCurriculumView() {
   const course = prog.courses.includes(state.curriculumCourse) ? state.curriculumCourse : 1;
   const fallSem = getSemesterNumber(course, 'fall');
   const springSem = getSemesterNumber(course, 'spring');
-  const fallSubjects = prog.semesters[fallSem] || [];
-  const springSubjects = prog.semesters[springSem] || [];
 
-  const renderTable = (title, list) => `
-    <section class="card">
-      <h3 class="card-title">${escapeHtml(title)}</h3>
-      <table class="curriculum-table">
-        <thead>
-          <tr>
-            <th>Дисциплина</th>
-            <th>Тип</th>
-            <th>Правило пересдачи</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${list
-            .map((s) => {
-              const typeMeta = SUBJECT_TYPES[s.type] || SUBJECT_TYPES.exam;
-              const isPractice = s.type === 'practice' || s.type === 'gia';
-              const ruleCell = isPractice
-                ? '<span class="badge badge-critical">Отчисление без пересдачи</span>'
-                : s.type === 'elective'
-                ? '<span class="badge badge-elective">Не идёт в лимит долгов</span>'
-                : '<span class="badge">До 2 попыток (в лимите 3 долгов)</span>';
-              return `
-                <tr>
-                  <td><strong>${escapeHtml(s.name)}</strong></td>
-                  <td><span class="badge ${s.type === 'exam' ? 'badge-exam' : isPractice ? 'badge-practice' : ''}">${escapeHtml(typeMeta.label)}</span></td>
-                  <td>${ruleCell}</td>
-                </tr>
-              `;
-            })
-            .join('')}
-        </tbody>
-      </table>
-    </section>
+  const renderSemList = (title, list) => `
+    <div class="section-block">
+      <h3>${escapeHtml(title)}</h3>
+      <div class="list-card">
+        ${list
+          .map((s) => {
+            const typeMeta = SUBJECT_TYPES[s.type] || SUBJECT_TYPES.exam;
+            const isPractice = s.type === 'practice' || s.type === 'gia';
+            return `
+              <div class="subject-item">
+                <div>
+                  <div class="subject-title">${escapeHtml(s.name)}</div>
+                  <span class="subject-sub">
+                    ${escapeHtml(typeMeta.label.toLowerCase())}
+                    ${isPractice ? ' · <span class="danger-note">без пересдачи</span>' : ''}
+                  </span>
+                </div>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+    </div>
   `;
 
   return `
-    <section class="hero">
-      <span class="hero-eyebrow">Данные с hsse.mipt.ru</span>
-      <h1>Учебные планы ВШПИ МФТИ</h1>
-      <p>Дисциплины по программам, курсам и семестрам с пометкой, где есть право пересдачи, а где завал сразу ведёт к отчислению.</p>
-    </section>
+    <div class="page-head">
+      <h1>Учебные планы ВШПИ</h1>
+      <p>Дисциплины с <a href="${prog.url}" target="_blank" rel="noopener noreferrer">hsse.mipt.ru</a> по курсам и семестрам.</p>
+    </div>
 
-    <section class="card">
-      <span class="section-label">Программа</span>
-      <div class="grid-3" style="margin-bottom: 18px;">
+    <div class="field-group">
+      <div class="segmented">
         ${Object.values(PROGRAMS)
           .map(
             (p) => `
             <button
               type="button"
-              class="choice-card ${prog.id === p.id ? 'is-selected' : ''}"
+              class="seg-btn ${prog.id === p.id ? 'is-selected' : ''}"
               data-curr-program="${p.id}"
             >
-              <span class="badge badge-exam" style="align-self: flex-start;">${escapeHtml(p.code)}</span>
-              <strong>${escapeHtml(p.name)}</strong>
-              <p>${escapeHtml(p.partners)}</p>
+              ${escapeHtml(p.shortName)}
             </button>
           `
           )
           .join('')}
       </div>
+    </div>
 
-      <span class="section-label">Курс</span>
-      <div class="${prog.courses.length === 2 ? 'grid-2' : 'grid-4'}">
+    <div class="field-group">
+      <div class="segmented">
         ${prog.courses
           .map(
             (c) => `
             <button
               type="button"
-              class="pill-btn ${course === c ? 'is-selected' : ''}"
+              class="seg-btn ${course === c ? 'is-selected' : ''}"
               data-curr-course="${c}"
             >
-              ${c} курс (${c * 2 - 1}–${c * 2} сем.)
+              ${c} курс
             </button>
           `
           )
           .join('')}
       </div>
+    </div>
 
-      <p style="margin: 14px 0 0; font-size: 13px; color: var(--text-subtle);">
-        Официальная страница программы:
-        <a href="${prog.url}" target="_blank" rel="noopener noreferrer">${prog.url}</a>.
-        Точный набор элективов может отличаться в зависимости от года набора и трека.
-      </p>
-    </section>
-
-    ${renderTable(`${course} курс · ${fallSem} семестр (осень)`, fallSubjects)}
-    ${renderTable(`${course} курс · ${springSem} семестр (весна)`, springSubjects)}
+    ${renderSemList(`${fallSem} семестр (осень)`, prog.semesters[fallSem] || [])}
+    ${renderSemList(`${springSem} семестр (весна)`, prog.semesters[springSem] || [])}
   `;
 }
 
 /* ----------------------------- Обработчики ----------------------------- */
 
 function bindWizardEvents() {
-  // Навигация по шагам
   appRoot.querySelectorAll('[data-go-step]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.step = Number(btn.dataset.goStep);
@@ -974,12 +734,10 @@ function bindWizardEvents() {
     });
   });
 
-  // Шаг 1: программа, курс, семестр, трек
   appRoot.querySelectorAll('[data-select-program]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const nextProgId = btn.dataset.selectProgram;
-      state.programId = nextProgId;
-      const prog = PROGRAMS[nextProgId];
+      state.programId = btn.dataset.selectProgram;
+      const prog = PROGRAMS[state.programId];
       if (!prog.courses.includes(state.course)) {
         state.course = prog.courses[0];
       }
@@ -1009,15 +767,12 @@ function bindWizardEvents() {
     });
   });
 
-  appRoot.querySelectorAll('[data-select-track]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.trackId = btn.dataset.selectTrack;
-      persistState();
-      render();
-    });
+  document.getElementById('track-select')?.addEventListener('change', (e) => {
+    state.trackId = e.target.value;
+    persistState();
+    render();
   });
 
-  // Шаг 2: изменение статусов предметов
   appRoot.querySelectorAll('[data-subject-status]').forEach((select) => {
     select.addEventListener('change', () => {
       const id = select.dataset.subjectStatus;
@@ -1038,7 +793,6 @@ function bindWizardEvents() {
     });
   });
 
-  // Удаление пользовательского предмета
   appRoot.querySelectorAll('[data-remove-custom]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.removeCustom;
@@ -1048,7 +802,12 @@ function bindWizardEvents() {
     });
   });
 
-  // Добавление пользовательского предмета
+  const extraDetails = document.getElementById('extra-details');
+  extraDetails?.addEventListener('toggle', () => {
+    state.detailsOpen = extraDetails.open;
+    persistState();
+  });
+
   const customForm = document.getElementById('add-custom-form');
   customForm?.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1063,89 +822,47 @@ function bindWizardEvents() {
       type: typeSelect.value,
       status: 'fail',
     });
+    state.detailsOpen = true;
 
     persistState();
     render();
-    showToast(`Добавлен предмет «${name}»`);
+    showToast(`Добавлен «${name}»`);
   });
 
-  // Пресеты на Шаге 2
   document.getElementById('preset-clear')?.addEventListener('click', () => {
     state.statuses = {};
-    state.customSubjects = state.customSubjects.map((s) => ({ ...s, status: 'ok' }));
-    state.previousDebts = 0;
-    persistState();
-    render();
-    showToast('Статусы сброшены');
-  });
-
-  document.getElementById('preset-one-fail')?.addEventListener('click', () => {
-    const list = getCurriculumSubjects({
-      programId: state.programId,
-      course: state.course,
-      season: state.season,
-      trackId: state.trackId,
-    });
-    const firstExam = list.find((s) => s.type === 'exam') || list[0];
-    state.statuses = firstExam ? { [firstExam.id]: 'fail' } : {};
+    state.customSubjects = [];
     state.previousDebts = 0;
     persistState();
     render();
   });
 
-  document.getElementById('preset-practice')?.addEventListener('click', () => {
-    const list = getCurriculumSubjects({
-      programId: state.programId,
-      course: state.course,
-      season: state.season,
-      trackId: state.trackId,
-    });
-    const practice = list.find((s) => s.type === 'practice');
-    state.statuses = practice ? { [practice.id]: 'fail' } : {};
-    persistState();
-    render();
-  });
-
-  document.getElementById('preset-excused')?.addEventListener('click', () => {
-    const list = getCurriculumSubjects({
-      programId: state.programId,
-      course: state.course,
-      season: state.season,
-      trackId: state.trackId,
-    });
-    const firstExam = list.find((s) => s.type === 'exam') || list[0];
-    state.statuses = firstExam ? { [firstExam.id]: 'excused_absence' } : {};
-    state.previousDebts = 0;
-    persistState();
-    render();
-  });
-
-  // Доп. обстоятельства
   document.getElementById('prev-debt-minus')?.addEventListener('click', () => {
     state.previousDebts = Math.max(0, state.previousDebts - 1);
+    state.detailsOpen = true;
     persistState();
     render();
   });
 
   document.getElementById('prev-debt-plus')?.addEventListener('click', () => {
     state.previousDebts = Math.min(10, state.previousDebts + 1);
+    state.detailsOpen = true;
     persistState();
     render();
   });
 
   document.getElementById('opt-session-ongoing')?.addEventListener('change', (e) => {
     state.sessionOngoing = e.target.checked;
+    state.detailsOpen = true;
     persistState();
-    render();
   });
 
   document.getElementById('opt-scholarship')?.addEventListener('change', (e) => {
     state.receivesScholarship = e.target.checked;
+    state.detailsOpen = true;
     persistState();
-    render();
   });
 
-  // Шаг 3: дата справки, сброс, шаринг
   document.getElementById('med-cert-date')?.addEventListener('change', (e) => {
     state.medCertDate = e.target.value;
     persistState();
@@ -1178,7 +895,7 @@ function bindWizardEvents() {
 
     try {
       await navigator.clipboard.writeText(url);
-      showToast('Ссылка скопирована в буфер обмена');
+      showToast('Ссылка скопирована');
     } catch {
       window.history.replaceState({}, '', `?s=${encoded}`);
       showToast('Ссылка обновлена в адресной строке');
